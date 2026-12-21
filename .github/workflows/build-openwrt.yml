@@ -22,7 +22,7 @@ env:
   UPLOAD_FIRMWARE: true
   UPLOAD_COWTRANSFER: false
   UPLOAD_WETRANSFER: false
-  UPLOAD_RELEASE: true
+  UPLOAD_RELEASE: ${{ github.ref != 'refs/heads/lite' }}
   TZ: Asia/Shanghai
 
 on:
@@ -111,6 +111,14 @@ jobs:
       run: |
         cd openwrt
         make defconfig
+        # Check resolved selections, including defaults pulled in by feeds.
+        for pkg in luci-app-nikki nikki mihomo-meta zram-swap kmod-zram kmod-mt_wifi kmod-mediatek_hnat; do
+          grep -Fxq "CONFIG_PACKAGE_$pkg=y" .config || { echo "::error::Missing $pkg"; exit 1; }
+        done
+        if grep -E '^CONFIG_PACKAGE_(luci-app-(openclash|passwall2?|smartdns|cloudflared|zerotier|nlbwmon|eqos-mtk|ramfree|autoreboot)|chinadns-ng|cloudflared|dns2socks|geoview|haproxy|hysteria|ipt2socks|microsocks|nlbwmon|sing-box|smartdns|xray-core|zerotier|mihomo-alpha)=y$' .config; then
+          echo "::error::Unexpected package in Lite image"
+          exit 1
+        fi
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
@@ -261,6 +269,7 @@ jobs:
         files: ${{ env.FIRMWARE }}/*
 
     - name: Delete workflow runs
+      if: env.UPLOAD_RELEASE == 'true'
       uses: Mattraks/delete-workflow-runs@v2.1.0
       with:
         retain_days: 1
