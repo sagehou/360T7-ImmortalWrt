@@ -11,6 +11,12 @@ Auto build OpenWrt firmware for 360T7 via GitHub Actions
 Change Repo to [immortalwrt-mt798x-24.10](https://github.com/padavanonly/immortalwrt-mt798x-6.6)
 BRANCH: openwrt-24.10-6.6
 
+## 双版本构建
+
+同一次运行锁定上游提交和 Git feeds，然后并行构建。Full 使用原版 `360t7.config`，Lite 使用 `360t7-lite.config` 和专用的 `lite/files`。更新两份配置时请注意保留必要的硬件选项。
+
+两个版本都通过 manifest 和校验检查后才会合并到同一个 Release。按文件名中的 `-full-` 或 `-lite-` 选择固件。元数据和校验文件以对应版本名开头。下载整套对应文件后可运行 `sha256sum -c lite-sha256sums` 或 `sha256sum -c full-sha256sums`。
+
 ## 360 T7 Lite（256 MB）
 
 - 代理只选 Nikki + Mihomo Meta。保留 MTK 无线、HNAT、TurboACC 和原管理地址。默认不启动代理，不写入订阅或节点。
@@ -20,7 +26,7 @@ BRANCH: openwrt-24.10-6.6
 
 ### 构建和迁移
 
-在 Actions 手动运行 Build OpenWrt 并选择 `lite`。该分支只上传构建产物，不创建 Release 或清理历史记录。构建会在 `make defconfig` 后检查包选择。刷机前核对 manifest 和设备型号。
+在 Actions 手动运行 Build OpenWrt ，默认发布双版本，取消 publish 则只生成构建产物。推送到 lite 自动编译，只有提交信息包含 `[release-both]` 时才发布。历史清理仅限 main。构建会在 `make defconfig` 后检查包选择。刷机前核对 manifest 和设备型号。
 
 先备份配置和原固件。若依赖 ZeroTier 或 Cloudflared 远程管理，请先准备本地访问。保留配置升级前，移除指向旧代理或 SmartDNS 的 DNS 转发和自定义防火墙规则。升级后检查上网和本地域名，再导入兼容的 Mihomo 配置并启用 Nikki。不要同时启用多个 DNS 劫持入口。
 
