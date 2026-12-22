@@ -17,7 +17,7 @@ env:
 
 on:
   push:
-    branches: [lite]
+    branches: [main]
   repository_dispatch:
   workflow_dispatch:
     inputs:
@@ -35,6 +35,7 @@ permissions:
 
 jobs:
   resolve:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[release-both]')
     runs-on: ubuntu-24.04
     outputs:
       upstream: ${{ steps.lock.outputs.upstream }}
@@ -48,7 +49,7 @@ jobs:
       run: |
         git clone --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" source
         echo "upstream=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-        echo "stamp=$(date +%Y.%m.%d-%H%M)-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+        echo "stamp=$(date +%Y%m%d)-r${{ github.run_number }}" >> "$GITHUB_OUTPUT"
         if [ -f feeds.conf.default ]; then cp feeds.conf.default source/; fi
         (cd source && bash ../diy-part1.sh)
         python3 .github/scripts/lock-feeds.py source/feeds.conf.default > feeds.lock
@@ -149,7 +150,8 @@ jobs:
         if [ "$VARIANT" = full ]; then
           required="$required luci-app-passwall luci-app-openclash xray-core sing-box"
         else
-          if grep -E '^CONFIG_PACKAGE_(luci-app-(openclash|passwall2?|smartdns|cloudflared|zerotier|nlbwmon|eqos-mtk|ramfree|autoreboot)|chinadns-ng|cloudflared|dns2socks|geoview|haproxy|hysteria|ipt2socks|microsocks|nlbwmon|sing-box|smartdns|xray-core|zerotier|mihomo-alpha)=y$' .config; then
+          required="$required kmod-warp mtk-smp luci-app-turboacc-mtk luci-app-mtwifi-cfg luci-app-zerotier zerotier luci-app-nlbwmon nlbwmon luci-app-wol etherwake luci-app-autoreboot luci-app-ramfree luci-app-ttyd"
+          if grep -E '^CONFIG_PACKAGE_(luci-app-(openclash|passwall2?|smartdns|cloudflared|netbird|eqos-mtk)|chinadns-ng|cloudflared|dns2socks|geoview|haproxy|hysteria|ipt2socks|microsocks|sing-box|smartdns|xray-core|netbird|mihomo-alpha)=y$' .config; then
             echo "::error::Unexpected package in Lite image"
             exit 1
           fi
@@ -171,8 +173,8 @@ jobs:
     - name: Validate manifest and prepare assets
       run: |
         python3 .github/scripts/package-firmware.py openwrt/bin/targets/mediatek/filogic "$VARIANT" "$STAMP"
-        cd dist
-        sha256sum -c "$VARIANT-sha256sums"
+        cd "dist/$VARIANT"
+        sha256sum -c SHA256SUMS
     - uses: actions/upload-artifact@v7.0.2
       with:
         name: firmware-${{ matrix.variant }}
@@ -210,29 +212,34 @@ jobs:
         UPSTREAM: ${{ needs.resolve.outputs.upstream }}
       run: |
         for variant in full lite; do
-          sha256sum -c "$variant-sha256sums"
-          test -s "$variant-version.buildinfo"
-          test -s "$variant-feeds.buildinfo"
+          (cd "$variant" && sha256sum -c SHA256SUMS)
         done
-        diff -u full-feeds.buildinfo lite-feeds.buildinfo
+        diff -u full/feeds.buildinfo lite/feeds.buildinfo
+        diff -u full/version.buildinfo lite/version.buildinfo
+        mkdir ../release
+        cp full/*.bin lite/*.bin ../release/
+        zip -q "../release/360T7-build-info-${{ needs.resolve.outputs.stamp }}.zip" \
+          {full,lite}/{packages.manifest,profiles.json,*.buildinfo,SHA256SUMS}
+        (cd ../release && sha256sum *.bin *.zip > SHA256SUMS && sha256sum -c SHA256SUMS)
         {
-          echo '360 T7 · Full 包含原插件组合，Lite 仅保留 Nikki + Mihomo 代理栈。任选一个对应的 sysupgrade 镜像。'
+          echo '### 360 T7 · 任选一个 sysupgrade 镜像'
           echo
-          echo "上游 [$REPO_BRANCH]($REPO_URL/commit/$UPSTREAM) · 构建配置 $GITHUB_SHA"
+          echo '| 版本 | 代理与功能 | 文件大小 |'
+          echo '| --- | --- | --- |'
+          echo "| Full | Nikki、PassWall、OpenClash | $(du -h full/*.bin | cut -f1) |"
+          echo "| Lite V2 | Nikki + Mihomo、ZeroTier、流量统计、WOL、定时重启、手动释放内存 | $(du -h lite/*.bin | cut -f1) |"
           echo
-          echo '各版包版本见对应 manifest，下载后用对应 sha256sums 校验。'
+          echo '升级前请备份。SHA256SUMS 用于校验下载文件。build-info.zip 按 full/ 和 lite/ 存放包清单、配置和源版本。'
           echo
-          echo '~~~'
-          cat full-feeds.buildinfo
-          echo '~~~'
+          echo "上游 [$(cat full/version.buildinfo)]($REPO_URL/commit/$UPSTREAM) · $REPO_BRANCH · [构建记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
         } > ../release.txt
     - uses: softprops/action-gh-release@v3.1.0
       with:
         target_commitish: ${{ github.sha }}
         tag_name: ${{ needs.resolve.outputs.stamp }}
-        name: 360 T7 Full + Lite · ${{ needs.resolve.outputs.stamp }}
+        name: 360 T7 · Full + Lite V2 · ${{ needs.resolve.outputs.stamp }}
         body_path: release.txt
-        files: dist/*
+        files: release/*
         fail_on_unmatched_files: true
 
     - name: Delete workflow runs

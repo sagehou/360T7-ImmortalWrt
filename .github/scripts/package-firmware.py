@@ -14,30 +14,38 @@ required = {'luci-app-nikki', 'nikki', 'mihomo-meta', 'zram-swap'}
 extra = {'luci-app-passwall', 'luci-app-openclash', 'xray-core', 'sing-box'}
 if variant == 'full':
     required |= extra
-elif packages & (extra | {'luci-app-passwall2', 'smartdns', 'hysteria', 'zerotier', 'cloudflared'}):
-    raise SystemExit('Unexpected Lite package in manifest')
+else:
+    required.update({
+        'luci-app-zerotier', 'zerotier', 'luci-app-nlbwmon', 'nlbwmon',
+        'luci-app-autoreboot', 'luci-app-ramfree', 'luci-app-wol', 'etherwake',
+        'luci-app-ttyd', 'luci-app-turboacc-mtk', 'luci-app-mtwifi-cfg',
+        'kmod-mediatek_hnat', 'kmod-mt_wifi', 'kmod-warp', 'mtk-smp',
+        'kmod-nft-tproxy', 'kmod-nft-socket', 'kmod-tun', 'firewall4',
+    })
+    forbidden = extra | {'luci-app-passwall2', 'smartdns', 'hysteria',
+                         'netbird', 'luci-app-netbird', 'cloudflared', 'mihomo-alpha'}
+    if packages & forbidden:
+        raise SystemExit(f'Unexpected Lite packages: {sorted(packages & forbidden)}')
 if required - packages:
     raise SystemExit(f'Missing packages: {sorted(required - packages)}')
 
-out = Path('dist')
-out.mkdir()
-names = {}
-for path in sorted(root.iterdir()):
-    if not path.is_file() or path.name.startswith('sha256sums'):
-        continue
-    name = (f'{path.stem}-{variant}-{stamp}.bin' if path.suffix == '.bin'
-            else f'{variant}-{path.name}')
-    names[path.name] = name
-    (out / name).write_bytes(path.read_bytes())
-
-profiles = out / f'{variant}-profiles.json'
-if profiles.exists():
-    data = json.loads(profiles.read_text())
-    for profile in data.get('profiles', {}).values():
-        for image in profile.get('images', []):
-            image['name'] = names[image['name']]
-    profiles.write_text(json.dumps(data, indent=2) + '\n')
+out = Path('dist') / variant
+out.mkdir(parents=True)
+image, = root.glob('*360t7*sysupgrade*.bin')
+name = f'360T7-{variant}-{stamp}-sysupgrade.bin'
+data = json.loads((root / 'profiles.json').read_text())
+entry, = (item for profile in data['profiles'].values()
+          for item in profile['images'] if item['name'] == image.name)
+if entry['sha256'] != hashlib.sha256(image.read_bytes()).hexdigest():
+    raise SystemExit('Image checksum differs from profiles.json')
+entry['name'] = name
+(out / name).write_bytes(image.read_bytes())
+(out / 'profiles.json').write_text(json.dumps(data, indent=2) + '\n')
+(out / 'packages.manifest').write_bytes(manifest.read_bytes())
+for field in ('config', 'feeds', 'version'):
+    path = root / f'{field}.buildinfo'
+    (out / path.name).write_bytes(path.read_bytes())
 
 lines = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n'
          for p in sorted(out.iterdir())]
-(out / f'{variant}-sha256sums').write_text(''.join(lines))
+(out / 'SHA256SUMS').write_text(''.join(lines))
