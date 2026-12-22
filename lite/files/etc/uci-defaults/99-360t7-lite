@@ -1,0 +1,19 @@
+#!/bin/sh
+# Keep existing limits when upgrading with settings.
+uci -q get 'system.@system[0].zram_size_mb' >/dev/null ||
+    uci set 'system.@system[0].zram_size_mb=128' || exit 1
+
+uci -q get nikki.procd.env_go_mem_limit >/dev/null ||
+    uci set nikki.procd.env_go_mem_limit=80MiB || exit 1
+
+# Keep the web terminal installed for TurboACC, but opt in to running it.
+if cmp -s /rom/etc/config/ttyd /etc/config/ttyd; then
+    uci set 'ttyd.@ttyd[0].enable=0' || exit 1
+fi
+
+# Apply only to a fresh Nikki configuration, never enable proxying here.
+if cmp -s /rom/etc/config/nikki /etc/config/nikki && [ "$(uci -q get nikki.config.enabled)" = 0 ]; then
+    uci set nikki.mixin.fake_ip_cache=0 || exit 1
+fi
+
+exit 0

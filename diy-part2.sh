@@ -11,6 +11,8 @@
 # Modify default IP
 sed -i 's/192.168.6.1/192.168.233.1/g' package/base-files/files/bin/config_generate
 
+if [ "${VARIANT:-full}" = lite ]; then exit 0; fi
+
 # Limit OpenClash sysupgrade backups to persistent user data. Downloadable
 # runtime assets such as the core and GeoIP/GeoSite databases can otherwise
 # make the backup too large to restore safely on devices with small flash.
