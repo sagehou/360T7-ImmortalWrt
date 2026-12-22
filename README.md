@@ -20,7 +20,7 @@ Release 中选择 `360T7-full-YYYYMMDD-rNNN-sysupgrade.bin` 或 `360T7-lite-YYYY
 ## 360 T7 Lite V2（256 MB）
 
 - 代理只选 Nikki + Mihomo Meta。保留 MTK 无线、HNAT、TurboACC 和原管理地址。默认不启动代理，不写入订阅或节点。
-- 首次配置时设置 128 MiB ZRAM 和 Mihomo 的 `GOMEMLIMIT=80MiB`。保留已有的容量和内存限制。压缩算法沿用固件默认值。软限制可能增加 GC 开销，不能保证进程常驻内存低于 80 MiB。
+- 首次配置时设置 128 MiB ZRAM 和 Mihomo 的 `GOMEMLIMIT=83886080`（80 MiB）。Nikki 面板只接受整数，单位为字节。保留配置升级时将旧默认值 `80MiB` 转为 `83886080`，其他已有内存限制和 ZRAM 容量保持不变。压缩算法沿用固件默认值。软限制可能增加 GC 开销，不能保证进程常驻内存低于 80 MiB。
 - 使用原始 Nikki 配置时关闭 Fake-IP 映射持久化。建议使用规则模式、Fake-IP、按需加载 MRS 规则，关闭不需要的嗅探。保留 dnsmasq 处理局域网解析，避免再串联其他 DNS 服务。
 - 保留 ZeroTier、nlbwmon 按设备统计、WOL、定时重启、手动释放内存、网页终端与自定义命令。新安装时 ZeroTier、定时重启、ttyd 和 UPnP 默认关闭。nlbwmon 使用上游默认存储，重启可能丢失历史，硬件转发可能影响计数。
 - Lite 不包含 NetBird、PassWall、OpenClash、Xray、Sing-box、SmartDNS、Cloudflared 或 EQoS。保留 TurboACC 所需依赖，移除非必要 USB 存储、自动挂载和部分 iptables 扩展。
