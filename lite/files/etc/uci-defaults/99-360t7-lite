@@ -3,8 +3,11 @@
 uci -q get 'system.@system[0].zram_size_mb' >/dev/null ||
     uci set 'system.@system[0].zram_size_mb=128' || exit 1
 
-uci -q get nikki.procd.env_go_mem_limit >/dev/null ||
-    uci set nikki.procd.env_go_mem_limit=80MiB || exit 1
+# LuCI accepts integer bytes only. Migrate just the old Lite default.
+limit="$(uci -q get nikki.procd.env_go_mem_limit)" || limit=80MiB
+if [ "$limit" = 80MiB ]; then
+    uci set nikki.procd.env_go_mem_limit=83886080 || exit 1
+fi
 
 # Keep the web terminal installed for TurboACC, but opt in to running it.
 if cmp -s /rom/etc/config/ttyd /etc/config/ttyd; then
