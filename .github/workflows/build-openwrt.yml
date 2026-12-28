@@ -47,13 +47,8 @@ jobs:
     - name: Resolve firmware and feed revisions once
       id: lock
       run: |
-        git clone --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" source
-        echo "upstream=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        bash .github/scripts/resolve-inputs.sh
         echo "stamp=$(date +%Y%m%d)-r${{ github.run_number }}" >> "$GITHUB_OUTPUT"
-        if [ -f feeds.conf.default ]; then cp feeds.conf.default source/; fi
-        (cd source && bash ../diy-part1.sh)
-        python3 .github/scripts/lock-feeds.py source/feeds.conf.default > feeds.lock
-        cat feeds.lock
     - uses: actions/upload-artifact@v7.0.2
       with:
         name: feed-lock
@@ -206,6 +201,9 @@ jobs:
         pattern: firmware-*
         path: dist
         merge-multiple: true
+    - uses: actions/download-artifact@v8.0.2
+      with:
+        name: feed-lock
     - name: Verify both variants and describe release
       working-directory: dist
       env:
@@ -233,6 +231,8 @@ jobs:
           echo
           echo "上游 [$(cat full/version.buildinfo)]($REPO_URL/commit/$UPSTREAM) · $REPO_BRANCH · [构建记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
         } > ../release.txt
+        cd ..
+        node .github/scripts/release-info.cjs >> release.txt
     - uses: softprops/action-gh-release@v3.1.0
       with:
         target_commitish: ${{ github.sha }}
