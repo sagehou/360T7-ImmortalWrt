@@ -63,6 +63,8 @@ jobs:
         variant: [full, lite]
     env:
       VARIANT: ${{ matrix.variant }}
+      CCACHE_DIR: /workdir/openwrt/.ccache
+      CCACHE_MAXSIZE: 1G
       UPSTREAM: ${{ needs.resolve.outputs.upstream }}
       STAMP: ${{ needs.resolve.outputs.stamp }}
     runs-on: ubuntu-22.04
@@ -136,11 +138,37 @@ jobs:
       with:
         limit-access-to-actor: true
 
+    - name: Compute cache keys
+      id: keys
+      run: |
+        inputs=$(sha256sum feeds.lock 360t7.config 360t7-lite.config | sha256sum | cut -d' ' -f1)
+        echo "dl=t7-dl-v1-$UPSTREAM-$inputs" >> "$GITHUB_OUTPUT"
+        echo "cc=t7-cc-v1-ubuntu22-${{ runner.arch }}-$VARIANT-$UPSTREAM-$inputs" >> "$GITHUB_OUTPUT"
+
+    - name: Restore shared downloads
+      uses: actions/cache/restore@v6.1.0
+      id: dl
+      continue-on-error: true
+      with:
+        path: /workdir/openwrt/dl
+        key: ${{ steps.keys.outputs.dl }}
+        restore-keys: t7-dl-v1-
+
+    - name: Restore variant compiler cache
+      uses: actions/cache/restore@v6.1.0
+      id: cc
+      continue-on-error: true
+      with:
+        path: ${{ env.CCACHE_DIR }}
+        key: ${{ steps.keys.outputs.cc }}
+        restore-keys: t7-cc-v1-ubuntu22-${{ runner.arch }}-${{ matrix.variant }}-
+
     - name: Download package
       id: package
       run: |
         cd openwrt
         make defconfig
+        grep -Fxq 'CONFIG_CCACHE=y' .config || { echo "::error::CCACHE disabled"; exit 1; }
         if [ "$VARIANT" = full ]; then
           grep -Fxq '# CONFIG_RUBY_ENABLE_YJIT is not set' .config || {
             echo "::error::Ruby YJIT was not disabled by defconfig"
@@ -165,11 +193,40 @@ jobs:
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
 
+    # Full covers all packages explicitly selected by Lite. Only one writer per key.
+    - name: Save shared downloads
+      if: matrix.variant == 'full' && steps.dl.outputs.cache-hit != 'true' && !inputs.ssh && !contains(github.event.action, 'ssh')
+      uses: actions/cache/save@v6.1.0
+      continue-on-error: true
+      with:
+        path: /workdir/openwrt/dl
+        key: ${{ steps.keys.outputs.dl }}
+
     - name: Compile the firmware
       id: compile
       run: |
         cd openwrt
+        ccache -z || echo "::warning::Could not reset ccache stats"
         python3 "$GITHUB_WORKSPACE/.github/scripts/compile.py"
+
+    - name: Report cache usage
+      if: always() && steps.compile.outcome != 'skipped'
+      continue-on-error: true
+      env:
+        DL_MATCH: ${{ steps.dl.outputs.cache-matched-key }}
+        CC_MATCH: ${{ steps.cc.outputs.cache-matched-key }}
+      run: |
+        {
+          echo "### $VARIANT · 缓存统计"
+          echo '~~~'
+          echo "dl: ${DL_MATCH:-miss}"
+          echo "ccache: ${CC_MATCH:-miss}"
+          du -sh /workdir/openwrt/dl "$CCACHE_DIR" || true
+          tool=/workdir/openwrt/staging_dir/host/bin/ccache
+          if [ ! -x "$tool" ]; then tool=ccache; fi
+          "$tool" -s || true
+          echo '~~~'
+        } | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Validate manifest and prepare assets
       run: |
@@ -187,6 +244,14 @@ jobs:
         name: bin-${{ matrix.variant }}
         path: openwrt/bin
         overwrite: true
+
+    - name: Save variant compiler cache
+      if: steps.cc.outputs.cache-hit != 'true' && !inputs.ssh && !contains(github.event.action, 'ssh')
+      uses: actions/cache/save@v6.1.0
+      continue-on-error: true
+      with:
+        path: ${{ env.CCACHE_DIR }}
+        key: ${{ steps.keys.outputs.cc }}
 
   publish:
     needs: [resolve, build]
