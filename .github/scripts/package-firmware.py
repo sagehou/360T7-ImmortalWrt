@@ -10,14 +10,15 @@ if variant not in ('full', 'lite') or not list(root.glob('*360t7*sysupgrade*.bin
     raise SystemExit('Expected a 360 T7 sysupgrade image')
 manifest, = root.glob('*.manifest')
 packages = {line.split()[0] for line in manifest.read_text().splitlines() if line.strip()}
-required = {'luci-app-nikki', 'nikki', 'mihomo-meta', 'zram-swap'}
+required = {'luci-app-nikki', 'nikki', 'mihomo-meta', 'zram-swap',
+            'luci-app-wol', 'etherwake', 'luci-i18n-wol-zh-cn'}
 extra = {'luci-app-passwall', 'luci-app-openclash', 'xray-core', 'sing-box'}
 if variant == 'full':
     required |= extra
 else:
     required.update({
         'luci-app-zerotier', 'zerotier', 'luci-app-nlbwmon', 'nlbwmon',
-        'luci-app-autoreboot', 'luci-app-ramfree', 'luci-app-wol', 'etherwake',
+        'luci-app-autoreboot', 'luci-app-ramfree',
         'luci-app-ttyd', 'luci-app-turboacc-mtk', 'luci-app-mtwifi-cfg',
         'kmod-mediatek_hnat', 'kmod-mt_wifi', 'kmod-warp', 'mtk-smp',
         'kmod-nft-tproxy', 'kmod-nft-socket', 'kmod-tun', 'firewall4',
