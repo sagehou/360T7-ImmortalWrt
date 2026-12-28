@@ -26,26 +26,22 @@ jobs:
 
     steps:
 
-    - name: Get Commit Hash
-      id: getHash
-      run: |
-        git clone --depth 1 $REPO_URL -b $REPO_BRANCH .
-        echo "commitHash=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
-
-    - name: Compare Commit Hash
-      id: cacheHash
-      uses: actions/cache@v6.1.0
+    - uses: actions/checkout@v7.0.1
       with:
-        path: .commitHash
-        key: HEAD-${{ steps.getHash.outputs.commitHash }}
-
-    - name: Save New Commit Hash
-      if: steps.cacheHash.outputs.cache-hit != 'true'
+        persist-credentials: false
+    - name: Resolve firmware and plugin feeds
+      run: bash .github/scripts/resolve-inputs.sh
+    - name: Compare with last published firmware
+      id: compare
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
-        echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
+        gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+          --jq '[.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^[0-9]{8}-r[0-9]+$")))] | max_by(.published_at) // {}' > latest.json
+        node .github/scripts/release-info.cjs check | tee -a "$GITHUB_OUTPUT"
 
     - name: Trigger build
-      if: steps.cacheHash.outputs.cache-hit != 'true'
+      if: steps.compare.outputs.changed == 'true'
       uses: peter-evans/repository-dispatch@v4.0.1
       with:
         token: ${{ secrets.ACTIONS_TRIGGER_PAT }}
